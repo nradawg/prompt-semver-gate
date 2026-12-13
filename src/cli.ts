@@ -50,6 +50,7 @@ Options:
   --max <bump>        fail when the edit is larger than none, patch, minor, or major
   --from <version>    version of <before>; defaults to its "version" field
   --to <version>      version of <after>; fail when it is lower than the edit requires
+  --ignore-tools      classify the system prompt of two requests whose "tools" differ
   --max-paths <n>     refuse rather than sample above this many render paths (default 256)
   --json              print the verdict as JSON
   -h, --help          print this text
@@ -102,6 +103,7 @@ interface Args {
   from?: string;
   to?: string;
   maxPaths?: number;
+  ignoreTools: boolean;
   json: boolean;
   help: boolean;
 }
@@ -111,7 +113,7 @@ function usage(message: string): never {
 }
 
 function parseArgs(argv: readonly string[]): Args {
-  const args: Args = { files: [], json: false, help: false };
+  const args: Args = { files: [], ignoreTools: false, json: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     const value = (): string => {
@@ -126,6 +128,9 @@ function parseArgs(argv: readonly string[]): Args {
         break;
       case '--json':
         args.json = true;
+        break;
+      case '--ignore-tools':
+        args.ignoreTools = true;
         break;
       case '--base':
         args.base = value();
@@ -190,10 +195,23 @@ function readPrompt(io: CliIo, path: string, variables: readonly VariableDecl[] 
     const why = (error as Error).message.trim().split('\n')[0] ?? '';
     throw new PromptGateError(
       'FILE_INVALID',
-      `The prompt file ${quote(path, 96)}${where} could not be read (${why}).${ref === undefined ? '' : ' A prompt that does not exist at the base ref has no previous version to break, so there is nothing to gate: skip it.'}`,
+      `The prompt file ${quote(path, 96)}${where} could not be read (${why}).${ref === undefined ? '' : ' If the file is new on this branch it has no previous version to break, so there is nothing to gate: skip it.'}`,
     );
   }
   return parsePromptFile(text, path, variables);
+}
+
+/** JSON with object keys sorted, so two files that differ only in key order compare equal. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
 }
 
 function report(verdict: Verdict, result: GateResult): string {
@@ -237,6 +255,12 @@ export function run(argv: readonly string[], io: CliIo): number {
     const afterPath = args.files[args.base === undefined ? 1 : 0] as string;
     const before = readPrompt(io, beforePath, variables, args.base);
     const after = readPrompt(io, afterPath, variables);
+    if (!args.ignoreTools && canonical(before.tools ?? []) !== canonical(after.tools ?? [])) {
+      throw new PromptGateError(
+        'FILE_INVALID',
+        'The two request files carry different "tools". Every call site now sends different tool definitions, which is a major by the same rule as any other changed byte, but this command classifies the system prompt only and cannot say which tool changed or how. Reporting a verdict for the system prompt alone would put a smaller bump on a larger change. Treat the edit as a major, or pass --ignore-tools to classify the system prompt on its own.',
+      );
+    }
     const from = args.from ?? before.version;
     const to = args.to ?? after.version;
 

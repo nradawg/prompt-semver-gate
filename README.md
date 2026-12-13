@@ -218,7 +218,7 @@ A file is recognised by what it states, not by a guess about its contents:
 | `.json` with `messages` (OpenAI style request) | the one `system` or `developer` message | `--vars` |
 | anything else | the file, byte for byte | `--vars` |
 
-`--vars` is a JSON list of declarations in the same form as `variables`. It is never inferred: a plain text template that interpolates anything and comes with no declarations is refused, for the reason given above. A request file with two system messages is refused too, because how they are joined is a choice the file does not record.
+`--vars` is a JSON list of declarations in the same form as `variables`. It is never inferred: a plain text template that interpolates anything and comes with no declarations is refused, for the reason given above. A request file with two system messages is refused too, because how they are joined is a choice the file does not record. And two request files whose `tools` differ are refused unless `--ignore-tools` is passed, because a verdict for the system prompt alone would put a smaller bump on a larger change.
 
 The same reader and gate are exported for callers that do not want a subprocess:
 
@@ -244,7 +244,7 @@ gate(verdict, { max: 'minor', from: before.version, to: after.version });
 
 **Equality constraints are tracked, ordering is not.** The classifier knows `tone == "formal"` excludes `tone == "casual"`. It has no notion of numbers or ranges, because the language has no comparison operator to build one from.
 
-**A request file is read for its system prompt and nothing else.** Tool definitions, the model name, and sampling parameters in an Anthropic or OpenAI style request are ignored. Renaming a tool or tightening its input schema breaks callers as surely as renaming a variable does, and this module does not see it yet.
+**A request file is classified by its system prompt and nothing else.** The model name and sampling parameters in an Anthropic or OpenAI style request are ignored. Tool definitions are compared but not classified: when the `tools` of the two files differ in anything but key order the command refuses with exit 2 rather than report a verdict for the system prompt alone, since renaming a tool or tightening its input schema breaks callers as surely as renaming a variable does. `--ignore-tools` classifies the system prompt on its own, and what the tool change costs is then yours to judge.
 
 **A verdict is about rendered bytes, not about meaning.** Fixing a typo in an instruction is a major here, since every call site's prompt changes. If your release policy wants prose fixes to be patches, filter on `reason.impact` and `reason.code` rather than on `bump`. The verdict will not soften on its own.
 
@@ -252,7 +252,7 @@ gate(verdict, { max: 'minor', from: before.version, to: after.version });
 
 ```bash
 npm install
-npm test   # 137 tests: standalone stripping, path pruning, contract deltas, fixture blind spots, the command and its exit codes
+npm test   # 138 tests: standalone stripping, path pruning, contract deltas, fixture blind spots, the command and its exit codes
 ```
 
 ## License

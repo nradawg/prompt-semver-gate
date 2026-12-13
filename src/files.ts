@@ -24,6 +24,8 @@ export interface PromptFile {
   readonly shape: PromptFileShape;
   /** The released version the file says it is. Only a spec file can carry one. */
   readonly version?: string;
+  /** The tool definitions of a request file, as parsed. Carried so a caller can see they changed; never classified. */
+  readonly tools?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -104,6 +106,7 @@ export function parsePromptFile(text: string, filename: string, variables?: read
     return {
       spec: { source: textOf(parsed['system'], filename, 'a "system" field'), variables: variables ?? [] },
       shape: 'anthropic-request',
+      ...(parsed['tools'] === undefined ? {} : { tools: parsed['tools'] }),
     };
   }
 
@@ -124,6 +127,7 @@ export function parsePromptFile(text: string, filename: string, variables?: read
     return {
       spec: { source: textOf(only['content'], filename, 'a system message'), variables: variables ?? [] },
       shape: 'openai-request',
+      ...(parsed['tools'] === undefined ? {} : { tools: parsed['tools'] }),
     };
   }
 

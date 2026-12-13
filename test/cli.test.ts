@@ -209,6 +209,29 @@ describe('command line', () => {
     expect(cli(files, ['--base', 'origin/main', 'v1.json']).code).toBe(2);
   });
 
+  it('refuses two requests whose tools differ instead of reporting on the system prompt alone', () => {
+    const request = (tools: unknown): string => JSON.stringify({ system: 'A.\n{{question}}', tools });
+    const lookup = { name: 'lookup', input_schema: { type: 'object', properties: { id: { type: 'string' } } } };
+    const reordered = { input_schema: { properties: { id: { type: 'string' } }, type: 'object' }, name: 'lookup' };
+    const renamed = { ...lookup, name: 'find' };
+    const requests = {
+      'vars.json': JSON.stringify(VARS),
+      'a.json': request([lookup]),
+      'reordered.json': request([reordered]),
+      'renamed.json': request([renamed]),
+      'none.json': JSON.stringify({ system: 'A.\n{{question}}' }),
+    };
+    const same = cli(requests, ['a.json', 'reordered.json', '--vars', 'vars.json', '--max', 'none']);
+    expect(same.code).toBe(0);
+    const changed = cli(requests, ['a.json', 'renamed.json', '--vars', 'vars.json', '--max', 'none']);
+    expect(changed.code).toBe(2);
+    expect(changed.err).toContain('different "tools"');
+    expect(changed.out).toBe('');
+    expect(cli(requests, ['a.json', 'none.json', '--vars', 'vars.json']).code).toBe(2);
+    expect(cli(requests, ['a.json', 'renamed.json', '--vars', 'vars.json', '--max', 'none', '--ignore-tools']).code).toBe(0);
+    expect(parsePromptFile(requests['a.json'], 'a.json').tools).toEqual([lookup]);
+  });
+
   it('prints the verdict and the gate result as JSON', () => {
     const result = cli(files, ['v1.json', 'blank-line.json', '--fixtures', 'fixtures.json', '--json']);
     const parsed = JSON.parse(result.out) as { bump: string; nextVersion: string; gate: { ok: boolean }; fixtures: { total: number } };
