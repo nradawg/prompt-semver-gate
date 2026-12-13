@@ -18,3 +18,9 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+      - run: npm run build
+      - name: The shipped example is a major declared as a patch, so the gate has to exit 1
+        run: |
+          set +e
+          node dist/bin.js examples/support-agent.v1.json examples/support-agent.v2.json --fixtures examples/support-agent.fixtures.json
+          test $? -eq 1

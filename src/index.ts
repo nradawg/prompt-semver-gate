@@ -52,3 +52,6 @@ import { ConstraintSet, expandPaths, type RenderPath } from './paths.js';
 export function enumerateRenderPaths(spec: PromptSpec, maxPaths = 256): RenderPath[] {
   return expandPaths(compileSpec(spec, 'given'), new ConstraintSet(), maxPaths);
 }
+
+export { parsePromptFile, type PromptFile, type PromptFileShape } from './files.js';
+export { gate, run, type CliIo, type GateResult } from './cli.js';

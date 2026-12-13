@@ -1,0 +1,10 @@
+{
+  "version": "2.4.2",
+  "source": "You are a support agent for {{product}}.\n{{#if legacy_mode}}\nLook up {{acct_id}} first.\n{{/if}}\nAnswer the question.\n",
+  "variables": [
+    { "name": "product", "required": true },
+    { "name": "legacy_mode", "required": false, "default": "" },
+    { "name": "account_id", "required": false, "default": "" },
+    { "name": "acct_id", "required": false, "default": "" }
+  ]
+}

@@ -1,0 +1,7 @@
+[
+  { "name": "standard", "bindings": { "product": "Ledgerly" } },
+  {
+    "name": "legacy",
+    "bindings": { "product": "Ledgerly", "legacy_mode": "on", "account_id": "A-1", "acct_id": "A-1" }
+  }
+]
