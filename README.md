@@ -164,6 +164,74 @@ The same reflex applies to the template language. Anything that would force a gu
 - a call site key the contract does not declare, because the usual cause is a misspelled variable name, and ignoring it renders the default instead, which looks like a working call,
 - a required variable that also has a default, and a version string carrying prerelease or build metadata.
 
+## Gating a pull request
+
+A verdict nobody is forced to read does not gate anything, so the same classifier ships as a command with an exit code:
+
+```bash
+npx prompt-semver-gate examples/support-agent.v1.json examples/support-agent.v2.json \
+  --fixtures examples/support-agent.fixtures.json
+```
+
+```
+major (release as 3.0.0)
+  major RENDER_CHANGED [when "legacy_mode" is set]
+    The previous version rendered the value of "account_id" at this position and the new version renders the value of "acct_id" instead. ...
+  shared prefix: 28 chars; paths compared: 2
+  fixtures: 2 supplied, 0 render differently, 2 of 2 paths covered, 1 major finding(s) no fixture exposes
+FAIL This edit is a major, so 2.4.1 has to be released as at least 3.0.0, and the new version is declared as 2.4.2.
+```
+
+The author bumped the `version` field from 2.4.1 to 2.4.2, which is what the diff looks like. The command exits 1.
+
+There are two checks and either one fails the run:
+
+- `--max minor` fails any edit larger than a minor, for a branch where majors are not supposed to land at all.
+- When both versions are known, from the `version` field of a spec file or from `--from` and `--to`, the new one has to be at least what the edit requires. A higher one is accepted. Declaring a major for a typo fix is the author's call; declaring a patch for a major is not.
+
+With neither, the command reports and exits 0.
+
+The exit code separates the two things CI must not confuse: **1** means the edit needs a larger bump than it was given, **2** means the gate could not classify, with the same refusal codes the library throws (`TEMPLATE_SYNTAX`, `CONTRACT_INVALID`, `PATH_LIMIT`, plus `FILE_INVALID` and `USAGE`). `--json` prints the full verdict with a `gate: { ok, failures }` field for anything that wants to post a comment.
+
+In CI the previous version is whatever the base branch has, so `--base` reads it from git and takes one file:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: |
+    for f in $(git diff --name-only --diff-filter=M origin/${{ github.base_ref }}... -- 'prompts/*.json'); do
+      npx prompt-semver-gate --base origin/${{ github.base_ref }} "$f" || exit 1
+    done
+```
+
+`--diff-filter=M` is deliberate. A prompt that is new on this branch has no call sites to break, and `--base` on a file the ref does not have exits 2 rather than inventing an empty previous version.
+
+### The files it reads
+
+A file is recognised by what it states, not by a guess about its contents:
+
+| File | Template | Contract |
+| --- | --- | --- |
+| `.json` with a string `source` | `source` | its `variables`, and optionally `version` |
+| `.json` with `system` (Anthropic Messages request) | the system string, or its text blocks concatenated as written | `--vars` |
+| `.json` with `messages` (OpenAI style request) | the one `system` or `developer` message | `--vars` |
+| anything else | the file, byte for byte | `--vars` |
+
+`--vars` is a JSON list of declarations in the same form as `variables`. It is never inferred: a plain text template that interpolates anything and comes with no declarations is refused, for the reason given above. A request file with two system messages is refused too, because how they are joined is a choice the file does not record.
+
+The same reader and gate are exported for callers that do not want a subprocess:
+
+```ts
+import { classifyEdit, gate, parsePromptFile } from 'prompt-semver-gate';
+
+const before = parsePromptFile(previousText, 'agent.json');
+const after = parsePromptFile(currentText, 'agent.json');
+const verdict = classifyEdit(before.spec, after.spec, { fromVersion: before.version });
+gate(verdict, { max: 'minor', from: before.version, to: after.version });
+// { ok: false, failures: ['This edit is a major and the gate allows at most a minor.', ...] }
+```
+
 ## Known limitations
 
 **The template language is deliberately small.** Interpolation, comments, `{{#if}}` with truthiness or a string equality test, and `{{#each ... as ...}}`. There is no escape for a literal `{{`, no filters, no arithmetic, no partials. If your prompts live in Jinja or Handlebars, this classifies a translation of them rather than the originals, and the translation is your responsibility.
@@ -176,13 +244,15 @@ The same reflex applies to the template language. Anything that would force a gu
 
 **Equality constraints are tracked, ordering is not.** The classifier knows `tone == "formal"` excludes `tone == "casual"`. It has no notion of numbers or ranges, because the language has no comparison operator to build one from.
 
+**A request file is read for its system prompt and nothing else.** Tool definitions, the model name, and sampling parameters in an Anthropic or OpenAI style request are ignored. Renaming a tool or tightening its input schema breaks callers as surely as renaming a variable does, and this module does not see it yet.
+
 **A verdict is about rendered bytes, not about meaning.** Fixing a typo in an instruction is a major here, since every call site's prompt changes. If your release policy wants prose fixes to be patches, filter on `reason.impact` and `reason.code` rather than on `bump`. The verdict will not soften on its own.
 
 ## Test
 
 ```bash
 npm install
-npm test   # 115 tests: standalone stripping, path pruning, contract deltas, fixture blind spots
+npm test   # 137 tests: standalone stripping, path pruning, contract deltas, fixture blind spots, the command and its exit codes
 ```
 
 ## License

@@ -10,7 +10,9 @@ export type PromptGateErrorCode =
   | 'CONTRACT_INVALID'
   | 'BINDING_INVALID'
   | 'PATH_LIMIT'
-  | 'VERSION_INVALID';
+  | 'VERSION_INVALID'
+  | 'FILE_INVALID'
+  | 'USAGE';
 
 export class PromptGateError extends Error {
   readonly code: PromptGateErrorCode;
